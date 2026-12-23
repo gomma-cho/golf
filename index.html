@@ -151,6 +151,14 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
 .evlist li{margin:2px 0}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:10px;font-size:13px;z-index:30;max-width:90vw}
 @media (prefers-reduced-motion:no-preference){.chip,.btn,.stepper button{transition:background .12s}}
+.navrow.wrap{flex-wrap:wrap}
+td.lab{text-align:left;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.mark{color:var(--warn);font-weight:700}
+th.lab{text-align:left}
+.roombtn{border:0;background:transparent;font:inherit;font-weight:700;font-size:18px;color:var(--ink);padding:6px 4px;margin:-6px -4px;border-radius:10px;max-width:58vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.roombtn span{color:var(--muted);font-size:13px}
+.roombtn:focus-visible{outline:2px solid var(--accent)}
+.hmx th,.hmx td{padding:6px 5px;text-align:center}.hmx th.lab,.hmx td.lab{text-align:left;max-width:96px;overflow:hidden;text-overflow:ellipsis}.hmx td.dg{background:var(--chip);color:var(--muted)}.hmx td.htot{background:var(--warn-soft);font-weight:700}.hmx th:first-child,.hmx td:first-child{padding-left:8px}
 </style>
 </head><body>
 <div class="app">
@@ -552,7 +560,6 @@ async function initDb(){
 }
 function enterRoom(id,skipSave){
   if(!skipSave)saveLocal();state.room=id;loadRoomData(id);applyRemoteGames();applyRemoteCfg();saveMeta();
-  if(typeof applyEmbed==='function')applyEmbed();
   window.scrollTo(0,0);render();
 }
 function newRoom(name,copy){
@@ -688,7 +695,23 @@ function viewInput(g){
       const wv=pay.reduce((s,x)=>s+x.w,0);
       return `<div class="srow"><div><b>${esc(r.P[i].name)}</b></div><div class="amt ${cls(H.gain[i])}">${money(H.gain[i],true)}</div><div class="sub">${rs.length?`<span>받음: ${rs.join(', ')}</span>`:''}${ps.length?`<span>줌: ${ps.join(', ')}</span>`:''}${wv>0?`<span>면제 ${money(wv)}</span>`:''}${!rs.length&&!ps.length&&!wv?'<span>주고받음 없음</span>':''}</div></div>`;}).join('');
       return `<div class="card"><h2>${h+1}번 홀 선수별 주고받기${H.flag?' (배판 ×'+cfg.mult+')':''}</h2>${lines}</div>`;})()}
-    <div class="card"><h2>지금까지 손익 · 보유금 (홀 게임${cfg.hOn?' + 핸디':''}${r.hasE||!cfg.hOn?'':', 핸디 기준 타수 없음'}) · ${r.doneHoles}/18홀</h2><div class="stand">${stand}</div></div>`;
+    <div class="card"><h2>지금까지 손익 · 보유금 (홀 게임${cfg.hOn?' + 핸디':''}${r.hasE||!cfg.hOn?'':', 핸디 기준 타수 없음'}) · ${r.doneHoles}/18홀</h2><div class="stand">${stand}</div></div>${handiCard(r)}`;
+}
+/* 핸디 주고받기 표: 가로줄 선수 기준, 칸 = (줄 선수 전 경기 타수 − 열 선수 전 경기 타수) x 타당 금액. +는 받음, −는 줌 */
+function handiCard(r,title){
+  const cfg=r.cfg;if(!cfg.hOn||r.N<2)return '';
+  const ttl=title||'시작 전 핸디 주고받기';
+  if(!r.hasE)return `<div class="card"><h2>${ttl}</h2><p class="hint" style="margin-top:0">핸디 기준 타수(직전 경기 총타수)가 없는 선수가 있어 아직 계산하지 못했습니다. 경기 선택 → 핸디 기준 타수에서 입력하세요.</p></div>`;
+  const hu=cfg.hUnit,unit=hu%1000===0?1000:1;
+  const ord=r.ids.map((_,i)=>i).sort((x,y)=>r.E[x]-r.E[y]||x-y);
+  const names=ord.map(i=>r.P[i].name);
+  const short=names.map((n,k)=>{const ch=Array.from(n);for(let L=Math.min(3,ch.length);L<=ch.length;L++){const t=ch.slice(0,L).join('');if(names.every((m,q)=>q===k||!m.startsWith(t)))return t;}return n;});
+  const cell=v=>v===0?'<span class="zero">0</span>':`<span class="${v>0?'pos':'neg'}">${money(v/unit,true)}</span>`;
+  const head=`<tr><th class="lab">선수</th><th>타수</th>${short.map(t=>`<th>${esc(t)}</th>`).join('')}<th>핸디 합계</th></tr>`;
+  const body=ord.map((i,ri)=>{
+    const cells=ord.map((j,ci)=>i===j?'<td class="dg">–</td>':`<td>${cell(hu*(r.E[i]-r.E[j]))}</td>`).join('');
+    return `<tr><td class="lab"><b>${esc(r.P[i].name)}</b></td><td class="num">${r.E[i]}</td>${cells}<td class="htot ${cls(r.H[i])}"><b>${money(r.H[i]/unit,true)}</b></td></tr>`;}).join('');
+  return `<div class="card"><h2>${ttl} · 타당 ${money(hu)}원</h2><div class="tablewrap hmx"><table><thead>${head}</thead><tbody>${body}</tbody></table></div><p class="hint">단위 ${unit===1000?'천원':'원'}. 줄의 선수 기준으로 <span class="pos">+</span>는 그 열 선수에게 받을 금액, <span class="neg">−</span>는 줄 금액이며, 합계가 시작 전 핸디 손익입니다. 직전 경기 총타수가 낮은(잘 친) 선수가 높은 선수에게 타수 차이만큼 지급합니다.</p></div>`;
 }
 function viewSettle(g){
   if(!g)return `<div class="card empty-note">경기를 먼저 추가하세요.</div>`;
@@ -717,7 +740,7 @@ function viewSettle(g){
   const nbad=r.DF.filter(x=>x!=null&&x!==0).length,nok=r.DF.filter(x=>x===0).length;
   const tcard=`<div class="card"><h2>선수별 최종 타수 · 스크린 대조</h2>${trows}<p class="hint">${nbad?`<b style="color:var(--loss)">${nbad}명이 스크린 타수와 다릅니다.</b> 홀별 입력(Par 포함)을 다시 확인하세요. `:''}${nok&&!nbad?'입력한 선수는 모두 일치합니다. ':''}스크린에 표시된 최종 타수를 입력하면 앱의 홀별 합계와 비교합니다. 홀별 입력이 없는 경기는 이 타수가 다음 경기 핸디 기준으로 쓰입니다.</p></div>`;
   return tcard+`<div class="card"><h2>개인 정산 ${r.complete?'':`(잠정 · ${r.doneHoles}/18홀)`}</h2>${rows}
-    ${r.hasE||!cfg.hOn?'':'<p class="hint">핸디 기준 타수가 없는 선수가 있어 핸디 0원으로 계산했습니다. 경기 선택 → 핸디 기준 타수에서 입력하세요.</p>'}</div>
+    ${r.hasE||!cfg.hOn?'':'<p class="hint">핸디 기준 타수가 없는 선수가 있어 핸디 0원으로 계산했습니다. 경기 선택 → 핸디 기준 타수에서 입력하세요.</p>'}</div>${handiCard(r,'핸디 주고받기 내역')}
     ${ev.length?`<div class="card"><h2>좀비 기록</h2><ul class="evlist">${ev.map(x=>`<li>${x}</li>`).join('')}</ul><p class="hint">좀비는 보유금이 0원이 된 상태입니다. 낼 돈은 면제되고, 이후 홀에서 돈을 받으면 부활합니다. 돈이 모자라면 그 홀 순위 바로 위 사람부터 차례로 지급합니다.</p></div>`:''}
     ${exu.length?`<div class="card"><h2>배판 면제권</h2><ul class="evlist">${exu.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}
     <div class="card"><h2>가족별 추가 적립 룰</h2>${cps}<p class="hint">가족 손실은 환급받은 금액을 뺀 값입니다. 가장 많이 잃은 가족 손실의 절반(${money(r.thr)})에 못 미치면 차액을 더 적립합니다.</p></div>
@@ -950,6 +973,7 @@ function viewSheet(){
       <p class="hint">직전 경기 총타수가 낮은(잘 친) 선수가 높은 선수에게 타당 금액을 지급하고 시작합니다. 비워 두면 그 선수의 가장 최근 경기 총타수를 자동으로 씁니다.</p>
       <h3>이 경기 Par</h3><div class="pargrid">${pars}</div>
       <div class="navrow"><button class="btn sm" data-act="${g.locked?'unlock':'lock'}" ${viewerOnly()||(g.locked&&notAdmin())?'disabled':''}>${g.locked?'🔓 잠금 해제':'🔒 경기 확정(잠금)'}</button>${notAdmin()?'':`<button class="btn sm danger" data-act="del" data-id="${g.id}">이 경기 삭제</button>`}</div></div>`;
+    cur+=g.pl.length>=2?handiCard(ctx(g),'이 경기 핸디 주고받기'):'';
     const radm=adm&&!g.locked;
     const rc=ruleCards(g.rules||pickRules(cfg),'gr_','g',radm?'':'disabled','이 경기 · ');
     cur+=`<div class="card"><h2>이 경기 룰</h2><p class="hint" style="margin-top:0">이 경기에만 적용됩니다. 설정에서 기본 룰을 바꿔도 이 경기는 그대로입니다. ${radm?'':'(관리자만, 확정 전 경기만 바꿀 수 있습니다)'}</p>
